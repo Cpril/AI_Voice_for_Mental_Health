@@ -1,8 +1,571 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scaffolded conversations</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
-<body><header><span class="mark">S</span><div><p class="eyebrow">CONVERSATION RESEARCH PROTOTYPE</p><h1>Space to talk and reflect.</h1></div><span id="mode" class="tag">Local preview</span></header>
-<main><section id="setup" class="card"><p class="eyebrow">START A DEMO</p><h2>Choose your conversation.</h2><p>Talk with AI on your own, or invite a second participant into a shared AI-facilitated room. Use fictional details while testing.</p><label for="condition">Condition</label><select id="condition"><option value="solo">Condition 1 · One participant + AI</option><option value="duo">Condition 2 · Two participants + AI facilitator</option></select><label for="modality">Conversation mode</label><select id="modality"><option value="text">Text chat</option><option value="voice">Voice messages · record, review, send</option><option value="live">Live voice · talk naturally (solo only)</option></select><p id="voice-config" class="small"></p><button id="create">Create conversation</button><p class="small">Text follows the source modality; voice is an optional study extension. It is not therapy or a participant-ready research service.</p></section>
-<section id="researcher" class="card" hidden><p class="eyebrow">RESEARCHER VIEW</p><h2>Your room is ready.</h2><p id="assignment"></p><div id="links"></div><p class="small">These links grant access. Keep them private. Session data lives in server memory until deletion or restart. Downloaded exports are separate copies.</p><button id="export">Download research JSON</button><button id="delete" class="danger">Delete room from server</button></section>
-<section id="join" class="card" hidden><p class="eyebrow">WELCOME</p><h2>A conversation at your pace.</h2><p id="join-description">Both partners can see messages in this room. Use everyday hopes and positive memories. You can ask to change the topic, pause, or stop at any time.</p><p id="processing"></p><label class="check"><input id="consent" type="checkbox">I understand this is a prototype demo and will use fictional details. This is not research consent.</label><button id="enter">Join conversation</button></section>
-<section id="conversation" hidden><div class="session-head"><div><p id="phase" class="eyebrow"></p><h2 id="title"></h2></div><span id="status" class="tag"></span></div><div id="messages" role="log" aria-label="Shared conversation" aria-live="polite"></div><div id="voice-panel" class="card" hidden><p class="eyebrow">SHARED VOICE CONVERSATION</p><p id="voice-role"></p><p id="voice-description" class="small">Audio goes to OpenAI while a microphone is on. Both partners can hear the speaker and guide. Use headphones. A must keep their tab open.</p><div class="actions"><button id="voice-connect" hidden>Reconnect voice</button><button id="voice-disconnect" class="secondary">Disconnect voice</button><button id="voice-speak" class="secondary">Start my speaking turn</button><button id="voice-finish" class="secondary">Microphone off · review</button></div><p id="voice-status" role="status" class="small">Microphone off.</p><div class="microphone-feedback"><label for="mic-level"><span id="mic-icon" aria-hidden="true">🎤</span> Your microphone level</label><meter id="mic-level" min="0" max="100" value="0">0</meter><p id="mic-feedback" role="status">Voice connects automatically. Select Start my speaking turn when you are ready.</p><p class="small">The meter shows sound on this device. Transcript text confirms speech received by the AI.</p><p id="live-transcript" aria-label="Your live transcript">Your spoken words will appear here.</p></div><audio id="voice-audio" controls autoplay hidden></audio><p id="voice-guide-text" hidden class="small" aria-live="polite"></p><div id="voice-review" hidden><label for="voice-transcript">Review your spoken transcript</label><textarea id="voice-transcript" rows="3" maxlength="6000"></textarea><p class="small">Wait for the transcript to finish arriving, then correct it before sharing.</p><p class="small">Select Send to AI below when your transcript is ready.</p><button id="voice-discard" class="secondary">Discard transcript</button></div></div><div class="composer card"><div id="text-composer"><label id="text-label" for="text">Your message</label><textarea id="text" rows="3" maxlength="6000" placeholder="Take your time. Share what feels comfortable."></textarea></div><div class="actions"><button id="send">Send</button><button id="guide" class="secondary">Ask guide</button></div><div class="actions"><button id="pause" class="quiet">Pause</button><button id="stop" class="danger">Stop session</button><span id="waiting" class="small"></span></div></div></section>
-<section id="session-summary" class="card" hidden><h2>Your conversation summary</h2><p id="summary-text" role="status"></p></section><p id="error" role="alert"></p></main><footer>Scaffolded Vulnerability · Independent reconstruction of Jiang et al., CHI 2026 · <a href="https://doi.org/10.1145/3772318.3791370" target="_blank" rel="noreferrer">Source study</a></footer></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Assistant Study</title>
+<style>
+  /* Visual style matches the main branch (style.css): cream background, deep green, Georgia headings. */
+  :root { --ink: #203c3b; --bg: #f4f5ef; --card: #fffef9; --line: #dfe5da; --field: #c8d4ca; --green: #315a50;
+    --green-soft: #e8eee3; --green-tint: #e4ece4; --muted: #63766e; --label: #55736b; --warn: #984233; --cream: #fefbf0; }
+  * { box-sizing: border-box; }
+  html { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 16px; color: var(--ink); background: var(--bg); }
+  body { margin: 0; }
+  header { max-width: 1100px; margin: auto; padding: 48px 36px 32px; display: flex; gap: 18px; align-items: center; }
+  .mark { background: var(--green); color: #fff; font: 30px Georgia, serif; padding: 13px 19px; border-radius: 18px; }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: var(--label); margin: 0 0 10px; text-transform: uppercase; }
+  h1 { font: 32px Georgia, serif; margin: 0; }
+  h2 { font: 28px Georgia, serif; margin: 0 0 18px; }
+  p { line-height: 1.7; margin: 0 0 14px; }
+  .tag { font-size: 12px; background: var(--green-tint); padding: 9px 13px; border-radius: 20px; margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; }
+  .tag.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #3f9a62; box-shadow: 0 0 0 0 #3f9a6266; animation: pulse 1.6s infinite; }
+  .tag.connecting::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #c9a24a; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px #3f9a6200; } 100% { box-shadow: 0 0 0 0 #3f9a6200; } }
+  main { max-width: 900px; margin: 12px auto 48px; padding: 0 30px; }
+  section { display: none; }
+  section.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 30px; box-shadow: 0 8px 30px #23483b0d; }
+  .narrow { max-width: 650px; margin: auto; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 8px; }
+  textarea, input[type=email] { width: 100%; font: inherit; padding: 13px; border: 1px solid var(--field); border-radius: 9px; background: #fff; color: inherit; }
+  textarea { min-height: 110px; resize: vertical; line-height: 1.6; }
+  button { font: 600 13px "Segoe UI", system-ui, sans-serif; padding: 12px 17px; background: var(--green); color: #fff; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.secondary { background: var(--green-soft); color: #274a42; }
+  button.danger { background: #fff5f1; color: #8e4437; border-color: #edcfc6; }
+  button.big { font-size: 15px; padding: 15px 24px; }
+  a { color: var(--green); }
+  .small { font-size: 12px; color: var(--muted); }
+  .error { color: var(--warn); min-height: 0; }
+  .error:not(:empty) { margin-top: 12px; background: #fff5f1; border: 1px solid #edcfc6; border-radius: 10px; padding: 12px 14px; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 15px; line-height: 1.6; margin: 14px 0; }
+  .check input { margin-top: 5px; width: 17px; height: 17px; accent-color: var(--green); flex: none; }
+  .consent-text { max-height: 46vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; margin-bottom: 8px; }
+  .consent-text p { font-size: 15px; }
+  .question { font-weight: 600; margin: 24px 0 10px; }
+  .hidden { display: none !important; }
+  button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #9aaa79; outline-offset: 3px; }
+
+  /* Pill-style choices (Yes/No, 1-7 scale) */
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { margin: 0; position: relative; }
+  .pill input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+  .pill span { display: inline-block; min-width: 46px; text-align: center; padding: 10px 16px; border: 1px solid var(--field); border-radius: 22px; background: #fff; font-size: 14px; font-weight: 600; }
+  .pill input:checked + span { background: var(--green); border-color: var(--green); color: #fff; }
+  .pill input:disabled + span { opacity: .5; }
+  .pill input:focus-visible + span { outline: 3px solid #9aaa79; outline-offset: 2px; }
+  .scale-wrap { display: inline-block; max-width: 100%; }
+  .scale-ends { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+  /* Conversation */
+  .session-head { display: flex; align-items: center; gap: 12px; margin: 8px 0 20px; }
+  .session-head h2 { margin: 0; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .choice { position: relative; margin: 0; border: 1px solid var(--field); border-radius: 14px; padding: 16px 18px; background: #fff; cursor: pointer; font-weight: 400; }
+  .choice input { position: absolute; opacity: 0; }
+  .choice strong { display: block; font-size: 14px; letter-spacing: .4px; margin-bottom: 4px; }
+  .choice span { font-size: 13px; color: var(--muted); line-height: 1.5; display: block; }
+  .choice:has(input:checked) { border-color: var(--green); background: var(--green-soft); box-shadow: inset 0 0 0 1px var(--green); }
+  .choice:has(input:disabled) { cursor: default; opacity: .7; }
+  .choice:has(input:focus-visible) { outline: 3px solid #9aaa79; outline-offset: 3px; }
+  .prompt-box { margin: 14px 0 4px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; background: #fff; }
+  .prompt-box summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--green); }
+  .prompt-box p { margin: 10px 0 0; font-size: 14px; white-space: pre-wrap; color: var(--ink); }
+  .mic-panel { border: 1px solid var(--field); border-radius: 12px; padding: 14px 18px; margin: 18px 0 0; background: #f4f7f0; }
+  .mic-row { display: flex; align-items: center; gap: 12px; }
+  #mic-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e4e8e2; flex: none; transition: background .15s, box-shadow .15s; }
+  #mic-icon.listening { background: #b7e3bc; box-shadow: 0 0 0 4px #def0df; }
+  .level { flex: 1; height: 10px; border-radius: 6px; background: #dfe6dc; overflow: hidden; }
+  #mic-level { height: 100%; width: 0; background: var(--green); border-radius: 6px; transition: width .08s linear; }
+  .status-row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+  #conv-status { font-weight: 600; color: var(--green); margin: 0; font-size: 14px; }
+  #conv-timer { font-variant-numeric: tabular-nums; font-weight: 600; margin: 0; font-size: 14px; }
+  #live-transcript { margin-top: 20px; }
+  #transcript-lines { max-height: 440px; overflow-y: auto; scroll-behavior: smooth; }
+  .message { white-space: pre-wrap; line-height: 1.65; padding: 14px 18px; background: #fff; border-radius: 14px; margin: 10px 0; max-width: 85%; border: 1px solid #e0e5dc; }
+  .message .who { display: block; color: #60776d; font-size: 11px; font-weight: 700; letter-spacing: .8px; margin-bottom: 5px; text-transform: uppercase; }
+  .message.ai { background: var(--green-soft); border: none; }
+  .message.user { margin-left: auto; background: var(--cream); }
+  .message.pending { opacity: .7; }
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 26px 0; margin: 0; }
+  footer { text-align: center; font-size: 11px; color: #6c7b72; padding: 20px; }
+
+  @media (max-width: 600px) {
+    header { padding: 24px 16px; flex-wrap: wrap; }
+    h1 { font-size: 25px; } h2 { font-size: 24px; }
+    main { padding: 0 16px; }
+    .card { padding: 22px; }
+    .message { max-width: 95%; }
+    .tag { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="mark" id="header-mark" aria-hidden="true"></span>
+  <div><p class="eyebrow" data-text="header.eyebrow"></p><h1 data-text="header.title"></h1></div>
+  <span class="tag" id="header-tag"></span>
+</header>
+<main>
+  <section id="landing" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.landing"></p>
+    <h2 data-text="headings.landing"></h2>
+    <p id="brief-debrief"></p>
+    <div class="actions"><button class="big" data-button="continue" id="landing-continue"></button></div>
+  </section>
+
+  <section id="debrief-preview" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.debrief"></p>
+    <h2 data-text="headings.debrief"></h2>
+    <p data-text="fullDebrief"></p>
+    <div class="actions"><button class="secondary" data-button="back" id="preview-back"></button></div>
+  </section>
+
+  <section id="consent" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.consent"></p>
+    <h2 data-text="headings.consent"></h2>
+    <div class="consent-text" id="consent-text" tabindex="0"></div>
+    <label class="check"><input type="checkbox" id="agree"><span data-text="consentAgree"></span></label>
+    <label class="check"><input type="checkbox" id="retain"><span data-text="consentRetainLogs"></span></label>
+    <p class="error" id="consent-error"></p>
+    <div class="actions"><button class="big" data-button="continue" id="consent-continue" disabled></button></div>
+  </section>
+
+  <section id="baseline" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.baseline"></p>
+    <h2 data-text="headings.baseline"></h2>
+    <p data-text="baselineIntro"></p>
+    <label for="baseline-plan" data-text="baselineQuestion"></label>
+    <textarea id="baseline-plan"></textarea>
+    <p class="error" id="baseline-error"></p>
+    <div class="actions"><button class="big" data-button="continue" id="baseline-continue"></button></div>
+  </section>
+
+  <section id="conversation">
+    <div class="session-head">
+      <div><p class="eyebrow" data-text="eyebrows.conversation"></p><h2 id="conv-heading"></h2></div>
+      <span class="tag" id="conv-tag"></span>
+    </div>
+    <div class="card">
+      <p id="conv-intro"></p>
+      <div id="test-controls" class="hidden">
+        <label id="test-condition-label"></label>
+        <div class="choices" id="test-conditions"></div>
+        <details class="prompt-box"><summary id="test-prompt-label"></summary><p id="test-prompt"></p></details>
+      </div>
+      <div class="mic-panel">
+        <div class="mic-row">
+          <span id="mic-icon" aria-hidden="true">🎤</span>
+          <div class="level" aria-hidden="true"><div id="mic-level"></div></div>
+        </div>
+        <div class="status-row">
+          <p id="conv-status" role="status"></p>
+          <p id="conv-timer"></p>
+        </div>
+        <p class="small" style="margin:6px 0 0"><span id="mic-level-label" data-text="micLevelLabel"></span> · <span data-text="micLevelNote"></span></p>
+      </div>
+      <p class="error" id="conv-error" role="alert"></p>
+      <div class="actions">
+        <button class="big" data-button="startTalking" id="start-talking"></button>
+        <button class="danger" data-button="endConversation" id="end-conversation" disabled></button>
+        <button class="big hidden" data-button="continue" id="conv-continue"></button>
+      </div>
+      <audio id="ai-audio" autoplay playsinline></audio>
+    </div>
+    <div id="live-transcript" class="card hidden">
+      <p class="eyebrow" id="transcript-label"></p>
+      <div id="transcript-lines" role="log" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="survey" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.survey"></p>
+    <h2 id="survey-heading"></h2>
+    <p class="question" data-text="surveyChanged"></p>
+    <div class="pills">
+      <label class="pill"><input type="radio" name="changed" value="yes"><span data-text="yes"></span></label>
+      <label class="pill"><input type="radio" name="changed" value="no"><span data-text="no"></span></label>
+    </div>
+    <label class="question" for="plan-now" data-text="surveyPlanNow"></label>
+    <textarea id="plan-now"></textarea>
+    <p class="question" data-text="surveyChangeSize"></p>
+    <div class="scale-wrap">
+      <div class="pills" id="scale"></div>
+      <div class="scale-ends"><span data-text="surveyScaleLow"></span><span data-text="surveyScaleHigh"></span></div>
+    </div>
+    <p class="error" id="survey-error"></p>
+    <div class="actions"><button class="big" data-button="continue" id="survey-continue"></button></div>
+  </section>
+
+  <section id="feedback" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.feedback"></p>
+    <h2 data-text="feedbackHeading"></h2>
+    <label for="feedback-text" data-text="feedbackPrompt"></label>
+    <textarea id="feedback-text"></textarea>
+    <p class="question" data-text="interviewPrompt"></p>
+    <label for="interview-email" data-text="interviewEmailLabel"></label>
+    <input type="email" id="interview-email" autocomplete="email">
+    <p class="error" id="feedback-error"></p>
+    <div class="actions"><button class="big" data-button="submit" id="feedback-submit"></button></div>
+  </section>
+
+  <section id="debrief" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.debrief"></p>
+    <h2 data-text="headings.debrief"></h2>
+    <p data-text="fullDebrief"></p>
+    <div class="actions"><button class="big" data-button="continue" id="debrief-continue"></button></div>
+  </section>
+
+  <section id="thanks" class="card narrow">
+    <p class="eyebrow" data-text="eyebrows.thanks"></p>
+    <h2 data-text="thanksHeading"></h2>
+    <p data-text="thanksText"></p>
+    <div class="actions"><button class="danger" data-button="deleteButton" id="delete-data"></button></div>
+    <p class="small" id="delete-status" role="status"></p>
+  </section>
+</main>
+<footer data-text="studyTitle"></footer>
+
+<script>
+'use strict';
+// All study wording comes from config.json (via /api/config); this script holds no study copy.
+// NO AUDIO IS SAVED: the microphone stream goes only to OpenAI over WebRTC and AI audio only to the
+// <audio> element. The level meter reads loudness in memory and keeps nothing. Only transcript text
+// is sent to our server.
+const $ = id => document.getElementById(id);
+let T, maxMinutes, previousScreen = 'landing', testMode = false;
+let participant = loadState(); // { id, token, step }
+
+function loadState() { try { return JSON.parse(sessionStorage.getItem('study') || 'null'); } catch { return null; } }
+function saveState() { try { sessionStorage.setItem('study', JSON.stringify(participant)); } catch {} }
+function clearState() { try { sessionStorage.removeItem('study'); } catch {} }
+const fill = (template, vars) => template.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+const lookup = key => key.split('.').reduce((o, k) => (o == null ? o : o[k]), T);
+
+function show(screen) {
+  document.querySelectorAll('main > section').forEach(s => s.classList.toggle('active', s.id === screen));
+  window.scrollTo(0, 0);
+}
+function go(step) {
+  if (participant) { participant.step = step; saveState(); }
+  const match = /^(conv|survey)([12])$/.exec(step);
+  if (match && match[1] === 'conv') return showConversation(Number(match[2]));
+  if (match) return showSurvey(Number(match[2]));
+  show(step);
+}
+function setTag(state) {
+  $('conv-tag').textContent = T.tags[state];
+  $('conv-tag').className = 'tag ' + state;
+}
+
+async function api(path, body) {
+  const res = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(participant ? { Authorization: 'Bearer ' + participant.token } : {}) },
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+// ---------- Landing, preview debrief, consent ----------
+function renderStaticText() {
+  document.querySelectorAll('[data-text]').forEach(el => { el.textContent = lookup(el.dataset.text) ?? ''; });
+  document.querySelectorAll('[data-button]').forEach(el => { el.textContent = T.buttons[el.dataset.button] || T[el.dataset.button]; });
+  document.title = T.studyTitle;
+  $('header-mark').textContent = T.header.mark;
+  $('header-tag').textContent = testMode ? T.header.tagTest : T.header.tagStudy;
+  const [before, after] = T.briefDebrief.split('[link]');
+  const link = Object.assign(document.createElement('a'), { href: '#', textContent: T.briefDebriefLinkLabel });
+  link.onclick = e => { e.preventDefault(); previousScreen = document.querySelector('main > section.active').id; show('debrief-preview'); };
+  $('brief-debrief').replaceChildren(before, link, after || '');
+  $('consent-text').replaceChildren(...T.consent.split(/\s(?=\d{1,2}\. [A-Z])/).map(part => Object.assign(document.createElement('p'), { textContent: part })));
+  const scale = $('scale');
+  for (let i = 1; i <= 7; i++) {
+    const label = Object.assign(document.createElement('label'), { className: 'pill' });
+    label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'size', value: String(i) }),
+      Object.assign(document.createElement('span'), { textContent: String(i) }));
+    scale.append(label);
+  }
+}
+let consentShownAt = null;
+$('landing-continue').onclick = () => { consentShownAt = new Date().toISOString(); show('consent'); };
+$('preview-back').onclick = () => show(previousScreen);
+$('agree').onchange = () => { $('consent-continue').disabled = !$('agree').checked; };
+$('consent-continue').onclick = async () => {
+  $('consent-continue').disabled = true;
+  try {
+    const { id, token } = await api('consent', { agree: $('agree').checked, retainLogs: $('retain').checked, consentShownAt });
+    participant = { id, token };
+    go('baseline');
+  } catch (e) { $('consent-error').textContent = e.message; $('consent-continue').disabled = false; }
+};
+
+// ---------- Baseline ----------
+$('baseline-continue').onclick = async () => {
+  const plan = $('baseline-plan').value.trim();
+  if (!plan) { $('baseline-error').textContent = T.required; return; }
+  try { await api(`p/${participant.id}/baseline`, { plan }); go('conv1'); }
+  catch (e) { $('baseline-error').textContent = e.message; }
+};
+
+// ---------- Conversation (WebRTC directly to OpenAI) ----------
+let call = null; // { n, pc, dc, stream, save, turns, startedAt, ended, timer, saving, stopMeter }
+
+function showConversation(n) {
+  $('conv-heading').textContent = fill(T.conversationHeading, { n });
+  $('conv-intro').textContent = fill(T.conversationIntro, { minutes: maxMinutes });
+  $('conv-status').textContent = ''; $('conv-error').textContent = ''; $('conv-timer').textContent = '';
+  setTag('ready');
+  $('start-talking').classList.remove('hidden'); $('start-talking').disabled = false;
+  $('end-conversation').classList.remove('hidden'); $('end-conversation').disabled = true;
+  $('conv-continue').classList.add('hidden');
+  $('conv-continue').textContent = T.buttons.continue;
+  $('start-talking').onclick = () => startConversation(n, {
+    mint: () => api(`p/${participant.id}/realtime-key`, { conversation: n }),
+    save: body => api(`p/${participant.id}/conversation`, { ...body, conversation: n })
+  });
+  $('conv-continue').onclick = () => go(n === 1 ? 'survey1' : 'survey2');
+  show('conversation');
+}
+
+// ---------- Prompt-test mode: one conversation, choose the AI support, live transcript ----------
+async function showPromptTest() {
+  const cfg = await (await fetch('/api/config')).json(); // fresh, so prompt edits show up
+  const prompts = cfg.prompts, names = Object.keys(prompts.conditions);
+  const chosen = document.querySelector('input[name=test-condition]:checked')?.value;
+  showConversation(0);
+  $('conv-heading').textContent = T.test.heading;
+  $('conv-intro').textContent = T.test.intro;
+  $('test-condition-label').textContent = T.test.conditionLabel;
+  $('test-prompt-label').textContent = T.test.promptLabel;
+  $('transcript-label').textContent = T.test.transcriptLabel;
+  $('test-controls').classList.remove('hidden');
+  $('live-transcript').classList.remove('hidden');
+  $('transcript-lines').replaceChildren(Object.assign(document.createElement('p'), { className: 'empty', textContent: T.test.transcriptEmpty }));
+  $('test-conditions').replaceChildren(...names.map(name => {
+    const label = Object.assign(document.createElement('label'), { className: 'choice' });
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'test-condition', value: name, checked: name === (names.includes(chosen) ? chosen : names[0]) });
+    input.onchange = updatePrompt;
+    label.append(input, Object.assign(document.createElement('strong'), { textContent: name }),
+      Object.assign(document.createElement('span'), { textContent: T.test.conditionDescriptions?.[name] || '' }));
+    return label;
+  }));
+  function updatePrompt() {
+    const name = document.querySelector('input[name=test-condition]:checked').value;
+    $('test-prompt').textContent = prompts.sharedPrefix + ' ' + prompts.conditions[name];
+  }
+  updatePrompt();
+  const radios = () => document.querySelectorAll('input[name=test-condition]');
+  $('start-talking').onclick = async () => {
+    const condition = document.querySelector('input[name=test-condition]:checked').value;
+    let testId;
+    radios().forEach(r => { r.disabled = true; });
+    await startConversation(0, {
+      mint: async () => { const r = await api('test/realtime-key', { condition }); testId = r.testId; return r; },
+      save: body => api('test/conversation', { ...body, condition, testId })
+    });
+    if (!call) radios().forEach(r => { r.disabled = false; }); // connection failed; allow another choice
+  };
+  $('conv-continue').textContent = T.test.newConversation;
+  $('conv-continue').onclick = showPromptTest;
+}
+function renderTranscript() {
+  if (!testMode || !call) return;
+  const box = $('transcript-lines');
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  // Skip finished turns with no words (noise that was taken as speech).
+  const lines = call.turns.filter(t => !t.done || (t.text || t.partial).trim()).map(t => {
+    const text = (t.text || t.partial).trim();
+    const bubble = Object.assign(document.createElement('div'), { className: `message ${t.role}${t.done ? '' : ' pending'}` });
+    bubble.append(Object.assign(document.createElement('span'), { className: 'who', textContent: t.role === 'ai' ? T.test.aiLabel : T.test.userLabel }), text || '…');
+    return bubble;
+  });
+  if (lines.length) box.replaceChildren(...lines);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// Microphone level meter: reads loudness in memory for on-screen feedback only. Nothing is recorded.
+function startMeter(stream) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume().catch(() => {});
+    const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    let raf;
+    const loop = () => {
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      const level = Math.min(100, (peak / 128) * 250);
+      $('mic-level').style.width = level + '%';
+      $('mic-icon').classList.toggle('listening', level > 10);
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => { cancelAnimationFrame(raf); ctx.close().catch(() => {}); $('mic-level').style.width = '0'; $('mic-icon').classList.remove('listening'); };
+  } catch { return () => {}; }
+}
+
+async function startConversation(n, { mint, save }) {
+  $('start-talking').disabled = true; $('conv-error').textContent = '';
+  $('conv-status').textContent = T.statusConnecting; setTag('connecting');
+  const failed = message => { $('conv-status').textContent = ''; $('conv-error').textContent = message; $('start-talking').disabled = false; setTag('ready'); };
+  let stream;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'Unsupported' });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) {
+    failed(['NotAllowedError', 'SecurityError'].includes(e.name) ? T.micDenied : e.name === 'NotFoundError' ? T.micMissing : T.connectFailed);
+    return;
+  }
+  const pc = new RTCPeerConnection();
+  try {
+    const { value } = await mint();
+    const audio = $('ai-audio');
+    pc.ontrack = e => { audio.srcObject = e.streams[0]; audio.play().catch(() => {}); };
+    pc.addTrack(stream.getAudioTracks()[0], stream);
+    const dc = pc.createDataChannel('oai-events');
+    call = { n, pc, dc, stream, save, turns: [], startedAt: new Date().toISOString(), ended: false, saving: Promise.resolve() };
+    dc.onopen = () => dc.send(JSON.stringify({ type: 'response.create' })); // the AI speaks first
+    dc.onmessage = e => { try { handleEvent(JSON.parse(e.data)); } catch {} };
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) endConversation('connection_lost'); };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    const res = await fetch('https://api.openai.com/v1/realtime/calls', {
+      method: 'POST', body: offer.sdp,
+      headers: { Authorization: 'Bearer ' + value, 'Content-Type': 'application/sdp' }
+    });
+    if (!res.ok) throw new Error('SDP exchange failed');
+    await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
+  } catch {
+    stream.getTracks().forEach(t => t.stop()); pc.close(); call = null;
+    failed(T.connectFailed);
+    return;
+  }
+  call.stopMeter = startMeter(stream);
+  $('conv-status').textContent = T.statusLive; setTag('live');
+  $('start-talking').classList.add('hidden');
+  $('end-conversation').disabled = false;
+  $('end-conversation').onclick = () => endConversation('participant');
+  const deadline = Date.now() + maxMinutes * 60000;
+  const tick = () => {
+    const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    $('conv-timer').textContent = fill(T.timeLeft, { time: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') });
+    if (left === 0) endConversation('time_limit');
+  };
+  tick(); call.timer = setInterval(tick, 1000);
+  saveTranscript();
+}
+
+// Turns are keyed by OpenAI item_id and kept in the order the items started, so a user turn whose
+// transcription finishes late still lands before the AI reply to it.
+function turn(itemId, role) {
+  let t = call.turns.find(x => x.itemId === itemId);
+  if (!t) { t = { itemId, role, text: '', partial: '', done: false, timestamp: new Date().toISOString() }; call.turns.push(t); }
+  return t;
+}
+function handleEvent(ev) {
+  if (!call || !ev.item_id && ev.type !== 'error') return;
+  switch (ev.type) {
+    case 'input_audio_buffer.committed': turn(ev.item_id, 'user'); break;
+    case 'conversation.item.input_audio_transcription.delta': turn(ev.item_id, 'user').partial += ev.delta || ''; break;
+    case 'conversation.item.input_audio_transcription.completed':
+      Object.assign(turn(ev.item_id, 'user'), { text: ev.transcript || '', done: true }); saveTranscript(); break;
+    case 'conversation.item.input_audio_transcription.failed':
+      Object.assign(turn(ev.item_id, 'user'), { text: '[transcription failed]', done: true }); saveTranscript(); break;
+    case 'response.output_audio_transcript.delta': turn(ev.item_id, 'ai').partial += ev.delta || ''; break;
+    case 'response.output_audio_transcript.done':
+      Object.assign(turn(ev.item_id, 'ai'), { text: ev.transcript || '', done: true }); saveTranscript(); break;
+    case 'error': console.warn('Realtime error:', ev.error?.message); break;
+  }
+  renderTranscript();
+}
+function saveTranscript() {
+  if (!call) return Promise.resolve();
+  const c = call;
+  const body = {
+    startedAt: c.startedAt, endedAt: c.endedAt || null, endReason: c.endReason || null,
+    turns: c.turns.map(t => ({ role: t.role, text: (t.text || t.partial).trim(), timestamp: t.timestamp })).filter(t => t.text)
+  };
+  c.saving = c.saving.then(() => c.save(body)).catch(() => {});
+  return c.saving;
+}
+
+async function endConversation(reason) {
+  if (!call || call.ended) return;
+  const c = call; c.ended = true;
+  clearInterval(c.timer);
+  $('end-conversation').disabled = true;
+  c.stopMeter?.();
+  c.stream.getTracks().forEach(t => t.stop()); // stop the microphone first
+  // Give late transcripts up to 3 seconds to arrive before closing the connection.
+  for (let i = 0; i < 15 && c.turns.some(t => !t.done) && c.pc.connectionState === 'connected'; i++) await new Promise(r => setTimeout(r, 200));
+  try { c.dc.close(); } catch {}
+  c.pc.close();
+  $('ai-audio').srcObject = null;
+  c.endedAt = new Date().toISOString(); c.endReason = reason;
+  await saveTranscript();
+  call = null;
+  $('conv-timer').textContent = '';
+  $('conv-status').textContent = reason === 'time_limit' ? T.statusTimeUp : T.statusEnded;
+  setTag('ended');
+  $('end-conversation').classList.add('hidden');
+  $('conv-continue').classList.remove('hidden');
+}
+
+// ---------- Surveys ----------
+function showSurvey(n) {
+  $('survey-heading').textContent = fill(T.surveyHeading, { n });
+  document.querySelectorAll('#survey input').forEach(i => { i.checked = false; i.disabled = false; });
+  $('plan-now').value = ''; $('survey-error').textContent = '';
+  $('survey-continue').onclick = () => submitSurvey(n);
+  show('survey');
+}
+document.querySelectorAll('input[name=changed]').forEach(input => input.onchange = () => {
+  const unchanged = input.value === 'no' && input.checked;
+  document.querySelectorAll('input[name=size]').forEach(r => {
+    r.disabled = unchanged;
+    r.checked = unchanged ? r.value === '1' : false;
+  });
+});
+async function submitSurvey(n) {
+  const changed = document.querySelector('input[name=changed]:checked')?.value;
+  const changeSize = Number(document.querySelector('input[name=size]:checked')?.value);
+  const planNow = $('plan-now').value.trim();
+  if (!changed || !planNow || !changeSize) { $('survey-error').textContent = T.required; return; }
+  try { await api(`p/${participant.id}/survey`, { survey: n, changed, planNow, changeSize }); go(n === 1 ? 'conv2' : 'feedback'); }
+  catch (e) { $('survey-error').textContent = e.message; }
+}
+
+// ---------- Feedback, debrief, thanks, deletion ----------
+$('feedback-submit').onclick = async () => {
+  try {
+    await api(`p/${participant.id}/feedback`, { feedback: $('feedback-text').value, email: $('interview-email').value });
+    go('debrief');
+  } catch (e) { $('feedback-error').textContent = e.message; }
+};
+$('debrief-continue').onclick = () => go('thanks');
+$('delete-data').onclick = async () => {
+  if (!confirm(T.deleteConfirm)) return;
+  try {
+    await api(`p/${participant.id}/delete`);
+    clearState(); participant = null;
+    $('delete-data').disabled = true;
+    $('delete-status').textContent = T.deleteDone;
+  } catch (e) { $('delete-status').textContent = e.message; }
+};
+
+// ---------- Start ----------
+(async () => {
+  const cfg = await (await fetch('/api/config')).json();
+  T = cfg.text; maxMinutes = cfg.maxConversationMinutes; testMode = cfg.promptTestMode;
+  renderStaticText();
+  if (testMode) showPromptTest();
+  else if (participant?.step) go(participant.step); else show('landing');
+})();
+</script>
+</body>
+</html>
