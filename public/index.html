@@ -44,6 +44,16 @@
   .consent-text { max-height: 46vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; margin-bottom: 8px; }
   .consent-text p { font-size: 15px; }
   .question { font-weight: 600; margin: 24px 0 10px; }
+  .scenario { background: var(--green-soft); border-left: 4px solid var(--green); border-radius: 12px; padding: 16px 20px; margin: 0 0 18px; }
+  .scenario .eyebrow { margin-bottom: 6px; }
+  #test-scenario-controls { margin-bottom: 16px; }
+  .sip-block { border: 1px solid var(--line); border-radius: 12px; padding: 4px 18px 14px; margin: 0 0 8px; background: #fff; }
+  .sip-row { padding: 12px 0; border-top: 1px solid #edf0ea; }
+  .sip-row:first-of-type { border-top: none; }
+  .sip-row p { margin: 0 0 8px; font-size: 15px; line-height: 1.5; }
+  .sip-row.sub p { padding-left: 14px; border-left: 2px solid var(--line); }
+  .sip-row .pills .pill span { min-width: 0; font-size: 12px; padding: 8px 12px; }
+  .scenario p:last-child { margin: 0; font: 17px/1.65 Georgia, serif; }
   .hidden { display: none !important; }
   button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #9aaa79; outline-offset: 3px; }
 
@@ -134,9 +144,11 @@
 
   <section id="baseline" class="card narrow">
     <p class="eyebrow" data-text="eyebrows.baseline"></p>
-    <h2 data-text="headings.baseline"></h2>
+    <h2 id="baseline-heading"></h2>
     <p data-text="baselineIntro"></p>
-    <label for="baseline-plan" data-text="baselineQuestion"></label>
+    <div class="scenario"><p class="eyebrow" data-text="scenarioLabel"></p><p id="baseline-scenario"></p></div>
+    <div id="baseline-sip"></div>
+    <label class="question" for="baseline-plan" data-text="baselineQuestion"></label>
     <textarea id="baseline-plan"></textarea>
     <p class="error" id="baseline-error"></p>
     <div class="actions"><button class="big" data-button="continue" id="baseline-continue"></button></div>
@@ -148,6 +160,11 @@
       <span class="tag" id="conv-tag"></span>
     </div>
     <div class="card">
+      <div id="test-scenario-controls" class="hidden">
+        <label id="test-scenario-label"></label>
+        <div class="choices" id="test-scenarios"></div>
+      </div>
+      <div class="scenario"><p class="eyebrow" data-text="scenarioLabel"></p><p id="conv-scenario"></p></div>
       <p id="conv-intro"></p>
       <div id="test-controls" class="hidden">
         <label id="test-condition-label"></label>
@@ -182,6 +199,8 @@
   <section id="survey" class="card narrow">
     <p class="eyebrow" data-text="eyebrows.survey"></p>
     <h2 id="survey-heading"></h2>
+    <div class="scenario"><p class="eyebrow" data-text="scenarioLabel"></p><p id="survey-scenario"></p></div>
+    <div id="survey-sip"></div>
     <p class="question" data-text="surveyChanged"></p>
     <div class="pills">
       <label class="pill"><input type="radio" name="changed" value="yes"><span data-text="yes"></span></label>
@@ -234,7 +253,7 @@
 // <audio> element. The level meter reads loudness in memory and keeps nothing. Only transcript text
 // is sent to our server.
 const $ = id => document.getElementById(id);
-let T, maxMinutes, previousScreen = 'landing', testMode = false;
+let T, maxMinutes, scenarios = [], previousScreen = 'landing', testMode = false;
 let participant = loadState(); // { id, token, step }
 
 function loadState() { try { return JSON.parse(sessionStorage.getItem('study') || 'null'); } catch { return null; } }
@@ -249,7 +268,8 @@ function show(screen) {
 }
 function go(step) {
   if (participant) { participant.step = step; saveState(); }
-  const match = /^(conv|survey)([12])$/.exec(step);
+  const match = /^(baseline|conv|survey)([12])$/.exec(step);
+  if (match && match[1] === 'baseline') return showBaseline(Number(match[2]));
   if (match && match[1] === 'conv') return showConversation(Number(match[2]));
   if (match) return showSurvey(Number(match[2]));
   show(step);
@@ -299,23 +319,66 @@ $('consent-continue').onclick = async () => {
   try {
     const { id, token } = await api('consent', { agree: $('agree').checked, retainLogs: $('retain').checked, consentShownAt });
     participant = { id, token };
-    go('baseline');
+    go('baseline1');
   } catch (e) { $('consent-error').textContent = e.message; $('consent-continue').disabled = false; }
 };
 
-// ---------- Baseline ----------
-$('baseline-continue').onclick = async () => {
-  const plan = $('baseline-plan').value.trim();
-  if (!plan) { $('baseline-error').textContent = T.required; return; }
-  try { await api(`p/${participant.id}/baseline`, { plan }); go('conv1'); }
-  catch (e) { $('baseline-error').textContent = e.message; }
-};
+// ---------- SIP-ABQ ratings (0-3), asked before and after each conversation ----------
+function renderSip(container, scenario, prefix) {
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const block = el('div', { className: 'sip-block' });
+  const row = (item, sub) => {
+    const r = el('div', { className: 'sip-row' + (sub ? ' sub' : '') });
+    const pills = el('div', { className: 'pills' });
+    T.sip.scale.forEach((label, value) => {
+      const pill = el('label', { className: 'pill' });
+      pill.append(el('input', { type: 'radio', name: `${prefix}-${item.id}`, value: String(value) }), el('span', { textContent: label }));
+      pills.append(pill);
+    });
+    r.append(el('p', { textContent: item.text }), pills);
+    return r;
+  };
+  block.append(el('p', { className: 'small', textContent: T.sip.instructions, style: 'margin:12px 0 4px' }),
+    el('p', { className: 'question', textContent: scenario.sip.attributionQuestion, style: 'margin:10px 0 0' }));
+  scenario.sip.attributions.forEach(item => block.append(row(item, true)));
+  scenario.sip.emotions.forEach(item => {
+    const r = row(item, false); r.querySelector('p').classList.add('question'); r.querySelector('p').style.margin = '0 0 8px';
+    block.append(r);
+  });
+  container.replaceChildren(block);
+}
+function collectSip(scenario, prefix) {
+  const answers = {};
+  for (const item of [...scenario.sip.attributions, ...scenario.sip.emotions]) {
+    const checked = document.querySelector(`input[name="${prefix}-${item.id}"]:checked`);
+    if (!checked) return null;
+    answers[item.id] = Number(checked.value);
+  }
+  return answers;
+}
+
+// ---------- Baseline: read scenario n, rate it, write the initial plan ----------
+function showBaseline(n) {
+  $('baseline-heading').textContent = fill(T.headings.baseline, { n });
+  $('baseline-scenario').textContent = scenarios[n - 1].text;
+  renderSip($('baseline-sip'), scenarios[n - 1], 'pre' + n);
+  $('baseline-plan').value = ''; $('baseline-error').textContent = '';
+  $('baseline-continue').onclick = async () => {
+    const plan = $('baseline-plan').value.trim();
+    const sip = collectSip(scenarios[n - 1], 'pre' + n);
+    if (!plan || !sip) { $('baseline-error').textContent = T.required; return; }
+    try { await api(`p/${participant.id}/baseline`, { conversation: n, sip, plan }); go('conv' + n); }
+    catch (e) { $('baseline-error').textContent = e.message; }
+  };
+  show('baseline');
+}
 
 // ---------- Conversation (WebRTC directly to OpenAI) ----------
 let call = null; // { n, pc, dc, stream, save, turns, startedAt, ended, timer, saving, stopMeter }
 
 function showConversation(n) {
   $('conv-heading').textContent = fill(T.conversationHeading, { n });
+  if (n) $('conv-scenario').textContent = scenarios[n - 1].text;
   $('conv-intro').textContent = fill(T.conversationIntro, { minutes: maxMinutes });
   $('conv-status').textContent = ''; $('conv-error').textContent = ''; $('conv-timer').textContent = '';
   setTag('ready');
@@ -335,10 +398,23 @@ function showConversation(n) {
 async function showPromptTest() {
   const cfg = await (await fetch('/api/config')).json(); // fresh, so prompt edits show up
   const prompts = cfg.prompts, names = Object.keys(prompts.conditions);
+  scenarios = cfg.scenarios;
   const chosen = document.querySelector('input[name=test-condition]:checked')?.value;
+  const chosenScenario = document.querySelector('input[name=test-scenario]:checked')?.value;
   showConversation(0);
   $('conv-heading').textContent = T.test.heading;
   $('conv-intro').textContent = T.test.intro;
+  $('test-scenario-label').textContent = T.test.scenarioLabel;
+  $('test-scenario-controls').classList.remove('hidden');
+  const scenarioIds = scenarios.map(s => s.id);
+  $('test-scenarios').replaceChildren(...scenarios.map(s => {
+    const label = Object.assign(document.createElement('label'), { className: 'choice' });
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'test-scenario', value: s.id,
+      checked: s.id === (scenarioIds.includes(chosenScenario) ? chosenScenario : scenarioIds[0]) });
+    input.onchange = updatePrompt;
+    label.append(input, Object.assign(document.createElement('strong'), { textContent: s.label }));
+    return label;
+  }));
   $('test-condition-label').textContent = T.test.conditionLabel;
   $('test-prompt-label').textContent = T.test.promptLabel;
   $('transcript-label').textContent = T.test.transcriptLabel;
@@ -353,19 +429,23 @@ async function showPromptTest() {
       Object.assign(document.createElement('span'), { textContent: T.test.conditionDescriptions?.[name] || '' }));
     return label;
   }));
+  const selectedScenario = () => scenarios.find(s => s.id === document.querySelector('input[name=test-scenario]:checked').value);
   function updatePrompt() {
     const name = document.querySelector('input[name=test-condition]:checked').value;
-    $('test-prompt').textContent = prompts.sharedPrefix + ' ' + prompts.conditions[name];
+    const s = selectedScenario();
+    $('conv-scenario').textContent = s.text;
+    $('test-prompt').textContent = [prompts.sharedPrefix, prompts.scenarioContext.replace('{scenario}', () => s.text), prompts.conditions[name]].join(' ');
   }
   updatePrompt();
-  const radios = () => document.querySelectorAll('input[name=test-condition]');
+  const radios = () => document.querySelectorAll('input[name=test-condition], input[name=test-scenario]');
   $('start-talking').onclick = async () => {
     const condition = document.querySelector('input[name=test-condition]:checked').value;
+    const scenario = selectedScenario().id;
     let testId;
     radios().forEach(r => { r.disabled = true; });
     await startConversation(0, {
-      mint: async () => { const r = await api('test/realtime-key', { condition }); testId = r.testId; return r; },
-      save: body => api('test/conversation', { ...body, condition, testId })
+      mint: async () => { const r = await api('test/realtime-key', { condition, scenario }); testId = r.testId; return r; },
+      save: body => api('test/conversation', { ...body, condition, scenario, testId })
     });
     if (!call) radios().forEach(r => { r.disabled = false; }); // connection failed; allow another choice
   };
@@ -519,6 +599,8 @@ async function endConversation(reason) {
 // ---------- Surveys ----------
 function showSurvey(n) {
   $('survey-heading').textContent = fill(T.surveyHeading, { n });
+  $('survey-scenario').textContent = scenarios[n - 1].text;
+  renderSip($('survey-sip'), scenarios[n - 1], 'post' + n);
   document.querySelectorAll('#survey input').forEach(i => { i.checked = false; i.disabled = false; });
   $('plan-now').value = ''; $('survey-error').textContent = '';
   $('survey-continue').onclick = () => submitSurvey(n);
@@ -535,8 +617,9 @@ async function submitSurvey(n) {
   const changed = document.querySelector('input[name=changed]:checked')?.value;
   const changeSize = Number(document.querySelector('input[name=size]:checked')?.value);
   const planNow = $('plan-now').value.trim();
-  if (!changed || !planNow || !changeSize) { $('survey-error').textContent = T.required; return; }
-  try { await api(`p/${participant.id}/survey`, { survey: n, changed, planNow, changeSize }); go(n === 1 ? 'conv2' : 'feedback'); }
+  const sip = collectSip(scenarios[n - 1], 'post' + n);
+  if (!changed || !planNow || !changeSize || !sip) { $('survey-error').textContent = T.required; return; }
+  try { await api(`p/${participant.id}/survey`, { survey: n, sip, changed, planNow, changeSize }); go(n === 1 ? 'baseline2' : 'feedback'); }
   catch (e) { $('survey-error').textContent = e.message; }
 }
 
@@ -561,7 +644,7 @@ $('delete-data').onclick = async () => {
 // ---------- Start ----------
 (async () => {
   const cfg = await (await fetch('/api/config')).json();
-  T = cfg.text; maxMinutes = cfg.maxConversationMinutes; testMode = cfg.promptTestMode;
+  T = cfg.text; maxMinutes = cfg.maxConversationMinutes; testMode = cfg.promptTestMode; scenarios = cfg.scenarios;
   renderStaticText();
   if (testMode) showPromptTest();
   else if (participant?.step) go(participant.step); else show('landing');

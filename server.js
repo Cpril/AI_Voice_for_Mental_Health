@@ -76,11 +76,12 @@ const route = handler => (req, res) => {
 app.get('/api/config', (req, res) => res.json({
   text: config.text, maxConversationMinutes: config.realtime.maxConversationMinutes,
   promptTestMode: config.promptTestMode === true,
+  scenarios: config.scenarios, // shown to participants before and during each conversation
   ...(config.promptTestMode === true ? { prompts: config.prompts } : {})
 }));
 
 // Mints the short-lived key the browser uses to connect to OpenAI. Same model and voice for every condition.
-async function mintRealtimeKey(condition) {
+async function mintRealtimeKey(condition, scenario) {
   if (!API_KEY) throw fail(503, 'OPENAI_API_KEY is not set on the server');
   const response = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
     method: 'POST',
@@ -89,7 +90,7 @@ async function mintRealtimeKey(condition) {
       session: {
         type: 'realtime',
         model: config.realtime.model,
-        instructions: instructionsFor(condition),
+        instructions: instructionsFor(condition, scenario),
         audio: {
           input: {
             transcription: { model: config.realtime.transcriptionModel },
@@ -111,34 +112,41 @@ async function mintRealtimeKey(condition) {
   const data = await response.json();
   return { value: data.value, expires_at: data.expires_at }; // value is short-lived and is not logged
 }
-const instructionsFor = condition => config.prompts.sharedPrefix + ' ' + config.prompts.conditions[condition];
+// Same structure for every condition: shared prefix + the scenario the participant read + the condition text.
+const instructionsFor = (condition, scenario) => [config.prompts.sharedPrefix,
+  config.prompts.scenarioContext.replace('{scenario}', () => scenario.text), config.prompts.conditions[condition]].join(' ');
+// Conversation n always uses scenarios[n - 1]; only the condition order is counterbalanced.
+const scenarioFor = n => config.scenarios[n - 1];
 
 // ---------- Prompt-test mode: one conversation, researcher picks the condition, no participant ID ----------
 const TEST_DIR = path.join(DATA, 'prompt-tests');
-const TEST_ID = /^\d{8}-\d{6}-[A-Z]+$/;
-function requireTestMode(condition) {
+const TEST_ID = /^\d{8}-\d{6}-[A-Z]+-[a-z0-9]+$/;
+function requireTestMode(condition, scenarioId) {
   if (config.promptTestMode !== true) throw fail(404, 'Not found');
   if (!Object.hasOwn(config.prompts.conditions, condition)) throw fail(400, 'Unknown condition');
+  const scenario = config.scenarios.find(x => x.id === scenarioId);
+  if (!scenario) throw fail(400, 'Unknown scenario');
+  return scenario;
 }
 app.post('/api/test/realtime-key', async (req, res) => {
   try {
     const { condition } = req.body;
-    requireTestMode(condition);
-    const testId = now().replace(/[-:]/g, '').replace('T', '-').slice(0, 15) + '-' + condition;
-    res.json({ ...(await mintRealtimeKey(condition)), testId });
+    const scenario = requireTestMode(condition, req.body.scenario);
+    const testId = now().replace(/[-:]/g, '').replace('T', '-').slice(0, 15) + '-' + condition + '-' + scenario.id;
+    res.json({ ...(await mintRealtimeKey(condition, scenario)), testId });
   } catch (error) {
     res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not start the voice connection' });
   }
 });
 app.post('/api/test/conversation', route(req => {
   const { condition, testId } = req.body;
-  requireTestMode(condition);
-  if (!TEST_ID.test(testId || '') || !testId.endsWith('-' + condition)) throw fail(400, 'Invalid test ID');
+  const scenario = requireTestMode(condition, req.body.scenario);
+  if (!TEST_ID.test(testId || '') || !testId.endsWith('-' + condition + '-' + scenario.id)) throw fail(400, 'Invalid test ID');
   fs.mkdirSync(TEST_DIR, { recursive: true });
   const turns = Array.isArray(req.body.turns) ? req.body.turns.slice(0, 1000) : [];
   writeJson(path.join(TEST_DIR, testId + '.json'), {
-    test_id: testId, condition, model: config.realtime.model, voice: config.realtime.voice,
-    instructions: instructionsFor(condition), // the exact prompt used, since prompts change while testing
+    test_id: testId, condition, scenario: scenario.id, model: config.realtime.model, voice: config.realtime.voice,
+    instructions: instructionsFor(condition, scenario), // the exact prompt used, since prompts change while testing
     started_at: typeof req.body.startedAt === 'string' ? req.body.startedAt.slice(0, 40) : null,
     ended_at: typeof req.body.endedAt === 'string' ? req.body.endedAt.slice(0, 40) : null,
     end_reason: ['participant', 'time_limit', 'connection_lost'].includes(req.body.endReason) ? req.body.endReason : null,
@@ -171,9 +179,28 @@ app.post('/api/consent', route(req => {
   return { id, token };
 }));
 
+// SIP-ABQ ratings (A1-A4 attributions, B anger, C upset with self), each 0-3, all required.
+function sipAnswers(scenario, answers) {
+  const ids = [...scenario.sip.attributions, ...scenario.sip.emotions].map(item => item.id);
+  const out = {};
+  for (const itemId of ids) {
+    const value = answers?.[itemId];
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw fail(400, 'Please rate every statement from 0 to 3');
+    out[itemId] = value;
+  }
+  return out;
+}
+
+// One initial plan and pre-conversation SIP-ABQ ratings per scenario, saved before that scenario's conversation.
 app.post('/api/p/:id/baseline', route(req => {
   const { id } = participant(req);
-  writeJson(path.join(dir(id), 'baseline.json'), { participant_id: id, initial_plan: text(req.body.plan), saved_at: now() });
+  const n = conversationNumber(req.body.conversation);
+  const sip = sipAnswers(scenarioFor(n), req.body.sip);
+  const plan = text(req.body.plan);
+  if (!plan) throw fail(400, 'Describe your plan');
+  writeJson(path.join(dir(id), `baseline${n}.json`), {
+    participant_id: id, conversation: n, scenario: scenarioFor(n).id, sip_pre: sip, initial_plan: plan, saved_at: now()
+  });
 }));
 
 // Mints an ephemeral key for one conversation. The condition comes from the stored order, never the browser.
@@ -181,7 +208,7 @@ app.post('/api/p/:id/realtime-key', async (req, res) => {
   try {
     const { id, session } = participant(req);
     const n = conversationNumber(req.body.conversation);
-    res.json(await mintRealtimeKey(session.order[n - 1]));
+    res.json(await mintRealtimeKey(session.order[n - 1], scenarioFor(n)));
   } catch (error) {
     res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not start the voice connection' });
   }
@@ -193,7 +220,7 @@ app.post('/api/p/:id/conversation', route(req => {
   const n = conversationNumber(req.body.conversation);
   const turns = Array.isArray(req.body.turns) ? req.body.turns.slice(0, 1000) : [];
   writeJson(path.join(dir(id), `conv${n}.json`), {
-    participant_id: id, conversation: n, condition: session.order[n - 1],
+    participant_id: id, conversation: n, condition: session.order[n - 1], scenario: scenarioFor(n).id,
     model: config.realtime.model, voice: config.realtime.voice,
     started_at: typeof req.body.startedAt === 'string' ? req.body.startedAt.slice(0, 40) : null,
     ended_at: typeof req.body.endedAt === 'string' ? req.body.endedAt.slice(0, 40) : null,
@@ -209,6 +236,7 @@ app.post('/api/p/:id/conversation', route(req => {
 app.post('/api/p/:id/survey', route(req => {
   const { id } = participant(req);
   const n = conversationNumber(req.body.survey);
+  const sip = sipAnswers(scenarioFor(n), req.body.sip); // post-conversation SIP-ABQ ratings
   const { changed } = req.body;
   if (changed !== 'yes' && changed !== 'no') throw fail(400, 'Answer whether your plan changed');
   const size = changed === 'no' ? 1 : Number(req.body.changeSize);
@@ -216,7 +244,8 @@ app.post('/api/p/:id/survey', route(req => {
   const planNow = text(req.body.planNow);
   if (!planNow) throw fail(400, 'Describe your plan now');
   writeJson(path.join(dir(id), `survey${n}.json`), {
-    participant_id: id, survey: n, plan_changed: changed, plan_now: planNow, change_size: size, saved_at: now()
+    participant_id: id, survey: n, scenario: scenarioFor(n).id, sip_post: sip,
+    plan_changed: changed, plan_now: planNow, change_size: size, saved_at: now()
   });
 }));
 

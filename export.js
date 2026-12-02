@@ -9,6 +9,8 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(ROOT, 'data');
 const OUT = path.join(ROOT, 'export');
 const ID_PATTERN = /^P\d{3,}$/;
+// SIP-ABQ item IDs: A1-A4 attributions, B anger, C upset with self (0-3). Item wording differs by scenario.
+const SIP_IDS = ['A1', 'A2', 'A3', 'A4', 'B', 'C'];
 
 const [command, arg] = process.argv.slice(2);
 
@@ -50,24 +52,27 @@ function exportCsv() {
   for (const id of ids) {
     const session = read(id, 'session.json');
     if (!session) continue;
-    const baseline = read(id, 'baseline.json');
+    const oldBaseline = read(id, 'baseline.json'); // data from before per-scenario plans
     for (const n of [1, 2]) {
       const conv = read(id, `conv${n}.json`), survey = read(id, `survey${n}.json`);
+      const baseline = read(id, `baseline${n}.json`) || oldBaseline;
       const turns = conv?.turns || [];
       summary.push([
-        id, session.group, session.order.join(' > '), n, session.order[n - 1],
+        id, session.group, session.order.join(' > '), n, session.order[n - 1], conv?.scenario ?? baseline?.scenario ?? '',
+        ...SIP_IDS.map(k => baseline?.sip_pre?.[k] ?? ''), ...SIP_IDS.map(k => survey?.sip_post?.[k] ?? ''),
         baseline?.initial_plan ?? '', survey?.plan_changed ?? '', survey?.plan_now ?? '', survey?.change_size ?? '',
         speakerTurns(turns), turns.length, conv?.end_reason ?? '', session.consent?.retain_logs_for_future_studies ?? '',
         session.ended_at ? 'yes' : 'no'
       ]);
-      turns.forEach((t, i) => transcripts.push([id, session.group, n, conv.condition, i + 1, t.role, t.timestamp, t.text]));
+      turns.forEach((t, i) => transcripts.push([id, session.group, n, conv.condition, conv.scenario ?? '', i + 1, t.role, t.timestamp, t.text]));
     }
   }
   fs.mkdirSync(OUT, { recursive: true });
   writeCsv(path.join(OUT, 'conversations.csv'),
-    ['participant_id', 'group', 'order', 'conversation', 'condition', 'initial_plan', 'plan_changed', 'plan_now',
+    ['participant_id', 'group', 'order', 'conversation', 'condition', 'scenario',
+      ...SIP_IDS.map(k => 'pre_' + k), ...SIP_IDS.map(k => 'post_' + k), 'initial_plan', 'plan_changed', 'plan_now',
       'change_size', 'turn_count', 'transcript_segments', 'end_reason', 'retain_logs', 'completed'], summary);
   writeCsv(path.join(OUT, 'transcripts.csv'),
-    ['participant_id', 'group', 'conversation', 'condition', 'turn', 'role', 'timestamp', 'text'], transcripts);
+    ['participant_id', 'group', 'conversation', 'condition', 'scenario', 'turn', 'role', 'timestamp', 'text'], transcripts);
   console.log(`Exported ${ids.length} participant(s): export/conversations.csv (${summary.length} rows), export/transcripts.csv (${transcripts.length} rows).`);
 }
