@@ -1,5 +1,9 @@
 # AI Voice Conflict Study (pilot prototype)
 
+[Project website](docs/index.html) · [Local preview](http://127.0.0.1:3000/project/)
+
+For GitHub Pages, publish the `/docs` folder from the default branch. Keep the site separate from participant instructions because it describes both experimental conditions.
+
 A live-voice study app for a senior project. Each participant describes a real interpersonal conflict to two versions of a voice AI, one after the other, and answers a short survey after each conversation. The two versions are **SYCOPHANTIC** (agrees with the participant) and **INFORMATIVE** (acknowledges feelings, gives a suggestion, and asks the participant to consider the other person's side). This is a pilot prototype, not a production system. It runs one participant at a time on one computer.
 
 ## Setup
