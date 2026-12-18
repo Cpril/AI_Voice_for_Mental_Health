@@ -59,6 +59,7 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+app.use('/project', express.static(path.join(ROOT, 'docs')));
 app.use(express.static(path.join(ROOT, 'public')));
 // Re-read config.json on every API request, so edits to prompts or text apply without a restart.
 // If the file is mid-edit and not valid JSON, keep using the last good version.
